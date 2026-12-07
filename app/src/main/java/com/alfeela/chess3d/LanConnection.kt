@@ -81,12 +81,10 @@ class LanConnection(
             try {
                 listener = ServerSocket().apply {
                     reuseAddress = true
-                    // Bind the game listener to the phone's actual Wi-Fi/Hotspot
-                    // address so the accepted TCP socket stays on that LAN route.
-                    val wifiAddress = bindAddress?.trim()?.takeIf { it.isNotEmpty() }
-                        ?.let { java.net.InetAddress.getByName(it) }
-                    if (wifiAddress != null) bind(InetSocketAddress(wifiAddress, PORT))
-                    else bind(InetSocketAddress(PORT))
+                    // Listen on all local interfaces. Binding to a single address
+                    // discovered before the hotspot settles can bind the listener to
+                    // a stale interface and make the first peer connection fail.
+                    bind(InetSocketAddress(PORT))
                 }
                 server = listener
                 startDiscoveryResponder()
@@ -249,6 +247,11 @@ class LanConnection(
 
     @Synchronized fun send(message: String) {
         try {
+            val activeSocket = socket
+            if (activeSocket == null || !activeSocket.isConnected || activeSocket.isClosed) {
+                onState("Send failed: no active Wi-Fi connection")
+                return
+            }
             val activeWriter = writer ?: run {
                 onState("Send failed: no active Wi-Fi connection")
                 return

@@ -1,12 +1,17 @@
 package com.alfeela.chess3d
 
 import android.app.Activity
+import android.Manifest
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import java.net.Inet4Address
 import android.os.Bundle
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -39,7 +44,12 @@ class MainActivity : Activity() {
     private lateinit var homeRoot: LinearLayout
     private lateinit var board: ChessBoardView
     private lateinit var lan: LanConnection
+    private lateinit var bluetooth: BluetoothConnection
     private lateinit var auth: AuthManager
+    private var pendingBluetoothAction: (() -> Unit)? = null
+    private val bluetoothPermissionRequest = 8421
+    private val bluetoothEnableRequest = 8422
+    private val bluetoothDiscoverableRequest = 8423
     private lateinit var mode2d: Button
     private lateinit var mode3d: Button
     private var playVsComputer = false
@@ -134,6 +144,35 @@ class MainActivity : Activity() {
             },
             onMessage = { message -> runOnUiThread { handleNetworkMessage(message) } }
         )
+        bluetooth = BluetoothConnection(
+            adapter = BluetoothAdapter.getDefaultAdapter(),
+            onState = { message ->
+                runOnUiThread {
+                    val connected = message == "Bluetooth opponent connected" ||
+                        message.startsWith("Bluetooth connected to ")
+                    if (::board.isInitialized) board.isEnabled = connected
+                    if (connected) startChessClock()
+                    status.text = when {
+                        message == "Waiting for Bluetooth opponent" ->
+                            "البلوتوث جاهز • بانتظار اتصال الهاتف الثاني"
+                        message == "Bluetooth opponent connected" ->
+                            "تم اتصال الصديق بنجاح عبر Bluetooth"
+                        message.startsWith("Bluetooth connected to ") ->
+                            "تم الاتصال عبر Bluetooth"
+                        message == "Bluetooth connection closed by opponent" ->
+                            "انقطع اتصال البلوتوث • أعد الاتصال لبدء مباراة جديدة"
+                        message.startsWith("Bluetooth host error:") ->
+                            "تعذر إنشاء اتصال البلوتوث: ${message.substringAfter(":").trim()}"
+                        message.startsWith("Bluetooth join error:") ->
+                            "تعذر الاتصال بالهاتف: ${message.substringAfter(":").trim()}"
+                        message.startsWith("Bluetooth send failed:") ->
+                            "تعذر إرسال النقلة عبر البلوتوث: ${message.substringAfter(":").trim()}"
+                        else -> message
+                    }
+                }
+            },
+            onMessage = { message -> runOnUiThread { handleNetworkMessage(message) } }
+        )
         board = ChessBoardView(this)
         getSharedPreferences("game_settings", MODE_PRIVATE).let { prefs ->
             board.cameraTouchSensitivity = prefs.getFloat("camera_sensitivity", 1.0f)
@@ -172,7 +211,8 @@ class MainActivity : Activity() {
                 }.start()
             } else {
                 completeClockMove()
-                lan.send("MOVE|${move.fromFile}|${move.fromRank}|${move.toFile}|${move.toRank}|${move.promotion?.name ?: "-"}|${whiteRemainingMs}|${blackRemainingMs}")
+                val packet = "MOVE|${move.fromFile}|${move.fromRank}|${move.toFile}|${move.toRank}|${move.promotion?.name ?: "-"}|${whiteRemainingMs}|${blackRemainingMs}"
+                if (activeMatchMode == "bluetooth") bluetooth.send(packet) else lan.send(packet)
                 updateGameStatus()
             }
         }
@@ -378,7 +418,7 @@ class MainActivity : Activity() {
             playVsComputer = true
             board.localSide = Side.WHITE
             board.resetBoard()
-            lan.close()
+            closePeerConnections()
             status.text = "أنت الأبيض • الكمبيوتر الأسود • مستوى $savedLevel"
             showGameScreen()
         }
@@ -395,6 +435,9 @@ class MainActivity : Activity() {
         }
         addHomeAction(homeTile("📶", "اللعب مع صديق عبر Wi-Fi", "اتصال محلي • دون إنترنت") {
             showLanDialog()
+        })
+        addHomeAction(homeTile("ᛒ", "اللعب مع صديق عبر Bluetooth", "اتصال مباشر بين هاتفين • دون إنترنت") {
+            showBluetoothDialog()
         })
         addHomeAction(homeTile("🌐", "اللعب عبر الإنترنت", "تحدَّ أصدقاءك أينما كانوا") {
             showOnlineDialog()
@@ -421,6 +464,11 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun closePeerConnections() {
+        if (::lan.isInitialized) lan.close()
+        if (::bluetooth.isInitialized) bluetooth.close()
+    }
+
     private fun showHomeScreen() {
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         setContentView(homeRoot)
@@ -441,7 +489,7 @@ class MainActivity : Activity() {
                 saveActiveMatch()
                 stopOnlinePolling()
                 stopChessClock()
-                lan.close()
+                closePeerConnections()
                 showHomeScreen()
             }
         }
@@ -1019,6 +1067,142 @@ class MainActivity : Activity() {
         choose(0)
     }
 
+    private fun showBluetoothDialog() {
+        val required = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE)
+        } else emptyArray()
+        val missing = required.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) {
+            pendingBluetoothAction = { openBluetoothMenu() }
+            requestPermissions(missing.toTypedArray(), bluetoothPermissionRequest)
+        } else {
+            openBluetoothMenu()
+        }
+    }
+
+    private fun openBluetoothMenu() {
+        val adapter = BluetoothAdapter.getDefaultAdapter()
+        if (adapter == null) {
+            AlertDialog.Builder(this).setMessage("هذا الهاتف لا يدعم Bluetooth.")
+                .setPositiveButton("حسناً", null).show()
+            return
+        }
+        if (!adapter.isEnabled) {
+            pendingBluetoothAction = { showBluetoothOptions() }
+            try {
+                startActivityForResult(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), bluetoothEnableRequest)
+            } catch (_: Exception) {
+                status.text = "تعذر تشغيل Bluetooth من الهاتف"
+            }
+            return
+        }
+        showBluetoothOptions()
+    }
+
+    private fun showBluetoothOptions() {
+        AlertDialog.Builder(this)
+            .setTitle("اللعب بين هاتفين بالبلوتوث")
+            .setItems(arrayOf("إنشاء مجموعة • هذا الهاتف يستضيف", "الانضمام إلى هاتف مقترن", "إعدادات الاقتران")) { _, which ->
+                when (which) {
+                    0 -> {
+                        try {
+                            val intent = Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).apply {
+                                putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 300)
+                            }
+                            startActivityForResult(intent, bluetoothDiscoverableRequest)
+                        } catch (_: Exception) {
+                            status.text = "تعذر جعل الهاتف مرئياً لأجهزة Bluetooth"
+                        }
+                    }
+                    1 -> showPairedBluetoothDevices()
+                    2 -> openBluetoothPairingSettings()
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun openBluetoothPairingSettings() {
+        try {
+            startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
+        } catch (_: Exception) {
+            status.text = "افتح إعدادات الهاتف ثم Bluetooth لإقران الجهازين"
+        }
+    }
+
+    private fun showPairedBluetoothDevices() {
+        val adapter = BluetoothAdapter.getDefaultAdapter() ?: return
+        val devices = try {
+            adapter.bondedDevices.toList().sortedBy { it.name ?: it.address }
+        } catch (_: SecurityException) {
+            emptyList()
+        }
+        if (devices.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("لا توجد هواتف مقترنة")
+                .setMessage("اقرن الهاتفين أولاً من إعدادات Bluetooth، واجعل هاتف المضيف مرئياً، ثم ارجع واختر الانضمام.")
+                .setPositiveButton("فتح إعدادات Bluetooth") { _, _ -> openBluetoothPairingSettings() }
+                .setNegativeButton("إلغاء", null)
+                .show()
+            return
+        }
+        val labels = devices.map { device ->
+            val name = runCatching { device.name }.getOrNull()?.takeIf { it.isNotBlank() } ?: "هاتف Bluetooth"
+            "$name  •  ${device.address}"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("اختر الهاتف المقترن")
+            .setItems(labels) { _, which -> startBluetoothClient(devices[which]) }
+            .setNeutralButton("إعدادات الاقتران") { _, _ -> openBluetoothPairingSettings() }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun startBluetoothHost() {
+        closePeerConnections()
+        stopOnlinePolling()
+        beginMatch("bluetooth")
+        onlineMode = false
+        playVsComputer = false
+        board.localSide = Side.WHITE
+        board.resetBoard()
+        board.isEnabled = false
+        showGameScreen()
+        status.text = "أنت الأبيض • بانتظار اتصال صديقك عبر Bluetooth"
+        bluetooth.host()
+    }
+
+    private fun startBluetoothClient(device: BluetoothDevice) {
+        closePeerConnections()
+        stopOnlinePolling()
+        beginMatch("bluetooth")
+        onlineMode = false
+        playVsComputer = false
+        board.localSide = Side.BLACK
+        board.resetBoard()
+        board.isEnabled = false
+        showGameScreen()
+        status.text = "جارٍ الاتصال بالهاتف عبر Bluetooth..."
+        bluetooth.connect(device)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == bluetoothPermissionRequest) {
+            val action = pendingBluetoothAction
+            pendingBluetoothAction = null
+            if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
+                action?.invoke()
+            } else {
+                status.text = "يلزم السماح بصلاحيات Bluetooth للعب بين الهاتفين"
+            }
+        }
+    }
+
     private fun showLanDialog() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1122,6 +1306,7 @@ class MainActivity : Activity() {
             topMargin = dp(20)
         })
         val join = optionCard("♞", "انضمام للمجموعة", "ابحث تلقائياً عن غرفة صديقك عبر Wi-Fi") {
+            closePeerConnections()
             stopOnlinePolling()
             beginMatch("wifi")
             playVsComputer = false
@@ -1146,6 +1331,7 @@ class MainActivity : Activity() {
     }
 
     private fun startLanHost() {
+        closePeerConnections()
         stopOnlinePolling()
         beginMatch("wifi")
         playVsComputer = false
@@ -1394,6 +1580,18 @@ class MainActivity : Activity() {
     @Deprecated("Use the document picker result for profile photos")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == bluetoothEnableRequest) {
+            val action = pendingBluetoothAction
+            pendingBluetoothAction = null
+            if (resultCode == RESULT_OK) action?.invoke()
+            else status.text = "لم يتم تشغيل Bluetooth"
+            return
+        }
+        if (requestCode == bluetoothDiscoverableRequest) {
+            if (resultCode > 0) startBluetoothHost()
+            else status.text = "لم تسمح بجعل الهاتف مرئياً؛ لم تبدأ مجموعة Bluetooth"
+            return
+        }
         if (requestCode == profileImageRequest && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             try {
@@ -1672,7 +1870,7 @@ class MainActivity : Activity() {
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
                 dialog.dismiss()
                 onlinePoll?.let { mainHandler.removeCallbacks(it) }
-                lan.close()
+                closePeerConnections()
                 showHomeScreen()
             }
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setOnClickListener {
@@ -1696,7 +1894,7 @@ class MainActivity : Activity() {
             "computer" -> {
                 playVsComputer = true
                 onlineMode = false
-                lan.close()
+                closePeerConnections()
                 board.localSide = Side.WHITE
                 status.text = "مباراة جديدة • أنت الأبيض والكمبيوتر الأسود"
             }
@@ -1704,6 +1902,13 @@ class MainActivity : Activity() {
                 playVsComputer = false
                 onlineMode = false
                 lan.send("RESET")
+                startChessClock()
+                status.text = "مباراة جديدة • دور الأبيض"
+            }
+            "bluetooth" -> {
+                playVsComputer = false
+                onlineMode = false
+                bluetooth.send("RESET")
                 startChessClock()
                 status.text = "مباراة جديدة • دور الأبيض"
             }
@@ -1830,7 +2035,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         stopOnlinePolling()
         stopChessClock()
-        lan.close()
+        closePeerConnections()
         super.onDestroy()
     }
 }
