@@ -115,7 +115,7 @@ class BluetoothConnection(
     @Synchronized fun send(message: String) {
         val activeSocket = socket
         val activeWriter = writer
-        if (activeSocket == null || activeWriter == null || !activeSocket.isConnected || activeSocket.isClosed) {
+        if (activeSocket == null || activeWriter == null || !activeSocket.isConnected) {
             onState("Bluetooth send failed: no active connection")
             return
         }
@@ -138,7 +138,7 @@ class BluetoothConnection(
             }
             if (generation == session) onState("Bluetooth connection closed by opponent")
         } catch (_: Exception) {
-            if (generation == session && !peer.isClosed) onState("Bluetooth connection closed by opponent")
+            if (generation == session) onState("Bluetooth connection closed by opponent")
         } finally {
             synchronized(this) {
                 if (socket === peer) {
