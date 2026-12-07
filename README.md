@@ -30,6 +30,15 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 
 The joining player enters the displayed host IP manually. The client now uses a 10-second connection timeout and TCP keep-alive/no-delay options. Test on two physical Android devices before relying on it for a match.
 
+## Play over Bluetooth
+
+1. Pair both Android phones from Android Settings > Bluetooth.
+2. On the host phone, open **Play with a friend via Bluetooth** and choose **Create group**. Allow the phone to become discoverable.
+3. On the second phone, open the same Bluetooth menu and choose **Join a paired phone**, then select the host.
+4. The host plays White and the joining phone plays Black. Bluetooth play works without internet.
+
+Android 12 and newer ask for Bluetooth Connect and Advertise permissions when Bluetooth play is first opened.
+
 ## Online accounts and friends
 Sign in or create an account from the account screen. Google sign-in works only after enabling Google as an Auth provider and configuring its OAuth credentials and the `com.alfeela.chess3d://auth-callback` redirect URL in Supabase. Set a unique player username, send friend requests, and accept/reject incoming requests. Accepted friends can be invited by sharing a private room code.
 
