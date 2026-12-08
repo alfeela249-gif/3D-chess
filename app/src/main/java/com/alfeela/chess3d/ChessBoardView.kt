@@ -934,8 +934,22 @@ private class BoardRenderer(private val game: ChessGame, private val assets: Ass
                 c(0f,-0.285f,0.125f,0.125f,shade); c(0f,-0.30f,0.108f,0.108f,hi)
             }
             PieceType.ROOK -> {
-                p(listOf(-0.20f to 0.06f,-0.16f to -0.16f,-0.22f to -0.25f,-0.29f to -0.25f,-0.29f to -0.43f,-0.17f to -0.43f,-0.17f to -0.34f,-0.06f to -0.34f,-0.06f to -0.43f,0.06f to -0.43f,0.06f to -0.34f,0.17f to -0.34f,0.17f to -0.43f,0.29f to -0.43f,0.29f to -0.25f,0.22f to -0.25f,0.16f to -0.16f,0.20f to 0.06f))
-                c(0f,-0.19f,0.19f,0.035f,hi)
+                // Redesigned 2D rook: a tapered, elegant castle tower with
+                // a broad stepped foot, smooth shaft and clear battlement crown.
+                p(listOf(
+                    -0.22f to 0.06f, -0.18f to -0.10f,
+                    -0.24f to -0.22f, -0.29f to -0.25f,
+                    -0.31f to -0.39f, -0.25f to -0.43f,
+                    -0.25f to -0.49f, -0.14f to -0.49f,
+                    -0.14f to -0.42f, 0.14f to -0.42f,
+                    0.14f to -0.49f, 0.25f to -0.49f,
+                    0.25f to -0.43f, 0.31f to -0.39f,
+                    0.29f to -0.25f, 0.24f to -0.22f,
+                    0.18f to -0.10f, 0.22f to 0.06f
+                ))
+                c(0f,-0.18f,0.235f,0.035f,hi)
+                p(listOf(-0.24f to -0.25f, -0.29f to -0.25f, -0.29f to -0.31f, 0.29f to -0.31f, 0.29f to -0.25f, 0.24f to -0.25f), hi)
+                p(listOf(-0.25f to -0.43f, -0.25f to -0.49f, 0.25f to -0.49f, 0.25f to -0.43f), hi)
             }
             PieceType.KNIGHT -> {
                 // Distinct horse head, muzzle, neck, ears and eye.
