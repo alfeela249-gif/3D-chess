@@ -442,7 +442,7 @@ private class BoardRenderer(private val game: ChessGame, private val assets: Ass
         is2D = enabled
         if (enabled) {
             targetBoardRotation = 0f
-            targetCameraElevation = 67.5f
+            targetCameraElevation = 42f
             targetCameraDistance = 15.2f
             cameraDistance = 15.2f
         } else {
@@ -675,7 +675,7 @@ private class BoardRenderer(private val game: ChessGame, private val assets: Ass
         if (is2D) {
             // Keep an orthographic board, but tilt slightly so piece silhouettes
             // retain visible height instead of collapsing into indistinct circles.
-            val flatElevation = Math.toRadians(67.5)
+            val flatElevation = Math.toRadians(42.0)
             Matrix.setLookAtM(
                 view, 0,
                 0f, distance * kotlin.math.sin(flatElevation).toFloat(),
