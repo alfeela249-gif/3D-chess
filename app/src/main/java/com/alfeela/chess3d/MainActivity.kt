@@ -416,7 +416,7 @@ class MainActivity : Activity() {
             stopOnlinePolling()
             beginMatch("computer")
             playVsComputer = true
-            board.localSide = Side.WHITE
+            board.setPlayerSide(Side.WHITE)
             board.resetBoard()
             closePeerConnections()
             status.text = "أنت الأبيض • الكمبيوتر الأسود • مستوى $savedLevel"
@@ -476,7 +476,7 @@ class MainActivity : Activity() {
     }
 
     private fun showGameScreen() {
-        requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         val gameRoot = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -1167,7 +1167,7 @@ class MainActivity : Activity() {
         beginMatch("bluetooth")
         onlineMode = false
         playVsComputer = false
-        board.localSide = Side.WHITE
+        board.setPlayerSide(Side.WHITE)
         board.resetBoard()
         board.isEnabled = false
         showGameScreen()
@@ -1181,7 +1181,7 @@ class MainActivity : Activity() {
         beginMatch("bluetooth")
         onlineMode = false
         playVsComputer = false
-        board.localSide = Side.BLACK
+        board.setPlayerSide(Side.BLACK)
         board.resetBoard()
         board.isEnabled = false
         showGameScreen()
@@ -1313,7 +1313,7 @@ class MainActivity : Activity() {
             stopOnlinePolling()
             beginMatch("wifi")
             playVsComputer = false
-            board.localSide = Side.BLACK
+            board.setPlayerSide(Side.BLACK)
             board.resetBoard()
             board.isEnabled = false
             status.text = "جارٍ البحث عن غرف قريبة..."
@@ -1338,7 +1338,7 @@ class MainActivity : Activity() {
         stopOnlinePolling()
         beginMatch("wifi")
         playVsComputer = false
-        board.localSide = Side.WHITE
+        board.setPlayerSide(Side.WHITE)
         board.resetBoard()
         board.isEnabled = false
         val address = localWifiAddress()
@@ -1378,7 +1378,7 @@ class MainActivity : Activity() {
                 if (!result.ok || result.id == null) { status.text = result.message; return@runOnUiThread }
                 beginMatch("online")
                 onlineMode = true; playVsComputer = false; onlineRoomId = result.id; onlineMoves = JSONArray()
-                board.localSide = Side.WHITE; board.resetBoard(); board.isEnabled = false
+                board.setPlayerSide(Side.WHITE); board.resetBoard(); board.isEnabled = false
                 status.text = "رمز الغرفة: ${result.code} • بانتظار انضمام صديقك..."
                 showGameScreen()
                 startOnlinePolling()
@@ -1400,7 +1400,7 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (!result.ok || result.id == null) { status.text = result.message; return@runOnUiThread }
                 onlineMode = true; playVsComputer = false; onlineRoomId = result.id; onlineMoves = JSONArray()
-                board.localSide = Side.BLACK; board.resetBoard(); board.isEnabled = true
+                board.setPlayerSide(Side.BLACK); board.resetBoard(); board.isEnabled = true
                 applyRoomMoves(result.gameState?.optJSONArray("moves") ?: JSONArray())
                 status.text = "انضممت إلى الغرفة ${result.code} • أنت الأسود"
                 showGameScreen()
@@ -1898,7 +1898,7 @@ class MainActivity : Activity() {
                 playVsComputer = true
                 onlineMode = false
                 closePeerConnections()
-                board.localSide = Side.WHITE
+                board.setPlayerSide(Side.WHITE)
                 status.text = "مباراة جديدة • أنت الأبيض والكمبيوتر الأسود"
             }
             "wifi" -> {
