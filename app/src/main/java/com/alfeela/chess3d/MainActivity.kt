@@ -529,8 +529,11 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(24, 20, 15), Color.rgb(118, 86, 43), 1)
         }
         status = gameStatus
-        // Keep status updates available to game logic without showing the status strip.
-        gameStatus.visibility = View.GONE
+        // Keep connection state and transport errors visible while waiting for a peer.
+        gameStatus.visibility = View.VISIBLE
+        gameRoot.addView(gameStatus, LinearLayout.LayoutParams(-1, dp(38)).apply {
+            bottomMargin = dp(4)
+        })
         val boardArea = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
