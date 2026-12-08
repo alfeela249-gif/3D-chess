@@ -73,6 +73,7 @@ class ChessBoardView(context: Context) : GLSurfaceView(context) {
     fun tiltCamera(delta: Float) { boardRenderer.tiltBy(delta); requestRender() }
     fun resetCamera() { boardRenderer.resetCamera(); requestRender() }
     fun set2DMode(enabled: Boolean) { boardRenderer.set2DMode(enabled); requestRender() }
+    fun setPlayerSide(side: Side) { localSide = side; boardRenderer.setPlayerSide(side); requestRender() }
     fun is2DMode(): Boolean = boardRenderer.is2DMode()
 
     private fun squareAt(x: Float, y: Float): Pair<Int, Int>? =
@@ -404,6 +405,8 @@ private class BoardRenderer(private val game: ChessGame, private val assets: Ass
     @Volatile private var targetCameraDistance = 17.0f
     @Volatile private var targetCameraElevation = 38f
     @Volatile private var is2D = false
+    @Volatile private var playerSide: Side = Side.WHITE
+    fun setPlayerSide(side: Side) { playerSide = side }
     private var lastCameraFrameNanos = 0L
     @Volatile private var whitePieceColor = 0xF0E6D2.toInt()
     @Volatile private var blackPieceColor = 0x09090B
@@ -493,6 +496,9 @@ private class BoardRenderer(private val game: ChessGame, private val assets: Ass
                 0f, 0.25f, 0f, 0f, 1f, 0f)
             Matrix.rotateM(v, 0, Math.toDegrees(boardRotation.toDouble()).toFloat(), 0f, 1f, 0f)
         }
+        // Rotate the entire board toward the local player. The same view transform
+        // is used by hit-testing, so black's touch coordinates remain correct.
+        if (playerSide == Side.BLACK) Matrix.rotateM(v, 0, 180f, 0f, 1f, 0f)
         Matrix.multiplyMM(viewProjection, 0, p, 0, v, 0)
         if (!Matrix.invertM(inverse, 0, viewProjection, 0)) return null
 
