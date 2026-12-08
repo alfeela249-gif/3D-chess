@@ -673,9 +673,9 @@ private class BoardRenderer(private val game: ChessGame, private val assets: Ass
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         val distance = cameraDistance
         if (is2D) {
-            // Keep an orthographic board, but tilt slightly so piece silhouettes
-            // retain visible height instead of collapsing into indistinct circles.
-            val flatElevation = Math.toRadians(42.0)
+            // Keep the orthographic board and use a low oblique angle so the full
+            // side profiles of the chess pieces remain clearly recognizable.
+            val flatElevation = Math.toRadians(25.0)
             Matrix.setLookAtM(
                 view, 0,
                 0f, distance * kotlin.math.sin(flatElevation).toFloat(),
