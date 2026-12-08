@@ -738,7 +738,12 @@ private class BoardRenderer(private val game: ChessGame, private val assets: Ass
                 if (piece.side == Side.WHITE) 90f else -90f
             } else 0f
             // Reference finish: glossy piano-black versus warm ivory.
-            val pieceColor = when (pieceMaterialStyle) {
+            // In top-down 2D, use the approved reference palette:
+            // polished warm gold for White and deep piano black for Black.
+            // The 3D material selector remains unchanged.
+            val pieceColor = if (is2D) {
+                if (white) 0xD7AD62.toInt() else 0x111216
+            } else when (pieceMaterialStyle) {
                 0 -> if (white) 0xF0E8D8.toInt() else 0x25242A // marble
                 1 -> if (white) 0xD2A879.toInt() else 0x4A2C1D // wood
                 else -> if (white) 0xF2F2F2.toInt() else 0x252A32 // plastic
@@ -790,7 +795,11 @@ private class BoardRenderer(private val game: ChessGame, private val assets: Ass
                 // Draw the flat 2D icons in a dedicated overlay pass so board depth
                 // cannot hide all pieces when switching from the 3D camera to top-down.
                 GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+                // Do not let flat icons write depth values: overlapping
+                // polygon layers (bases, crowns and highlights) must remain clean.
+                GLES20.glDepthMask(false)
                 draw2DPiece(piece.type, x, z, r, g, b)
+                GLES20.glDepthMask(true)
                 GLES20.glEnable(GLES20.GL_DEPTH_TEST)
             } else {
             // Use the approved imported Staunton geometry when available.
