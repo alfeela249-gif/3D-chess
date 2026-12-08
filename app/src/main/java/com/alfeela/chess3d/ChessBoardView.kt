@@ -792,6 +792,11 @@ private class BoardRenderer(private val game: ChessGame, private val assets: Ass
             activePieceGlow = if (isSelected) {
                 0.45f + 0.22f * kotlin.math.sin(android.os.SystemClock.uptimeMillis() * 0.006).toFloat()
             } else 0f
+            // In true 2D mode, draw a flat, front-facing side-profile icon.
+            // Keep the imported 3D GLB and procedural 3D models untouched otherwise.
+            if (is2D) {
+                draw2DPiece(piece.type, x, z, r, g, b)
+            } else {
             // Use the approved imported Staunton geometry when available.
             if (glbPiecesReady && glbPieceTemplates.containsKey(piece.side to piece.type)) {
                 drawGlbPiece(piece, file, x, z)
@@ -879,6 +884,67 @@ private class BoardRenderer(private val game: ChessGame, private val assets: Ass
             activePieceScaleX = 1f
             activePieceScaleY = 1f
             activePieceScaleZ = 1f
+            }
+            }
+        }
+    }
+
+    // Flat vector silhouettes are deliberately drawn in the camera-facing XY
+    // plane, so 2D mode shows recognizable side profiles instead of tiny 3D meshes.
+    private fun draw2DPolygon(x: Float, z: Float, points: List<Pair<Float, Float>>, r: Float, g: Float, b: Float) {
+        if (points.size < 3) return
+        val vertices = FloatArray((points.size - 2) * 9)
+        var offset = 0
+        for (i in 1 until points.size - 1) {
+            val tri = listOf(points[0], points[i], points[i + 1])
+            for ((px, py) in tri) {
+                vertices[offset++] = px
+                vertices[offset++] = py
+                vertices[offset++] = 0f
+            }
+        }
+        drawTriangles(vertices, x, 0.13f, z, r, g, b)
+    }
+
+    private fun draw2DCircle(x: Float, z: Float, cx: Float, cy: Float, rx: Float, ry: Float, r: Float, g: Float, b: Float) {
+        val points = (0 until 20).map { i ->
+            val a = i * (2.0 * Math.PI / 20.0)
+            (cx + kotlin.math.cos(a).toFloat() * rx) to (cy + kotlin.math.sin(a).toFloat() * ry)
+        }
+        draw2DPolygon(x, z, points, r, g, b)
+    }
+
+    private fun draw2DPiece(type: PieceType, x: Float, z: Float, r: Float, g: Float, b: Float) {
+        val hi = (r * 1.18f).coerceAtMost(1f) to (g * 1.18f).coerceAtMost(1f)
+        val base = listOf(-0.34f to 0.02f, -0.30f to 0.13f, -0.20f to 0.18f, 0.20f to 0.18f,
+            0.30f to 0.13f, 0.34f to 0.02f, 0.27f to -0.04f, -0.27f to -0.04f)
+        draw2DPolygon(x, z, base, r * 0.78f, g * 0.78f, b * 0.78f)
+        when (type) {
+            PieceType.PAWN -> {
+                draw2DPolygon(x,z,listOf(-0.12f to 0.16f,-0.17f to 0.48f,-0.10f to 0.78f,0.10f to 0.78f,0.17f to 0.48f,0.12f to 0.16f),r,g,b)
+                draw2DCircle(x,z,0f,0.91f,0.16f,0.16f,r,g,b)
+            }
+            PieceType.ROOK -> {
+                draw2DPolygon(x,z,listOf(-0.22f to 0.16f,-0.24f to 0.92f,0.24f to 0.92f,0.22f to 0.16f),r,g,b)
+                draw2DPolygon(x,z,listOf(-0.29f to 0.88f,-0.29f to 1.12f,-0.14f to 1.12f,-0.14f to 1.00f,-0.05f to 1.00f,-0.05f to 1.12f,0.08f to 1.12f,0.08f to 1.00f,0.17f to 1.00f,0.17f to 1.12f,0.29f to 1.12f,0.29f to 0.88f),r,g,b)
+            }
+            PieceType.KNIGHT -> {
+                draw2DPolygon(x,z,listOf(-0.22f to 0.16f,-0.20f to 0.45f,-0.12f to 0.67f,-0.20f to 0.90f,-0.08f to 0.86f,0.02f to 1.16f,0.18f to 1.04f,0.22f to 0.83f,0.34f to 0.72f,0.22f to 0.60f,0.12f to 0.48f,0.18f to 0.16f),r,g,b)
+                draw2DCircle(x,z,0.12f,0.91f,0.025f,0.025f,hi.first,hi.second,(b*1.18f).coerceAtMost(1f))
+            }
+            PieceType.BISHOP -> {
+                draw2DPolygon(x,z,listOf(-0.20f to 0.16f,-0.13f to 0.55f,-0.22f to 0.75f,-0.14f to 0.98f,0f to 1.12f,0.14f to 0.98f,0.22f to 0.75f,0.13f to 0.55f,0.20f to 0.16f),r,g,b)
+                draw2DCircle(x,z,0f,1.15f,0.07f,0.07f,hi.first,hi.second,(b*1.18f).coerceAtMost(1f))
+                draw2DPolygon(x,z,listOf(-0.025f to 0.79f,0.025f to 0.79f,0.10f to 1.02f,0.04f to 1.06f),hi.first,hi.second,(b*1.18f).coerceAtMost(1f))
+            }
+            PieceType.QUEEN -> {
+                draw2DPolygon(x,z,listOf(-0.23f to 0.16f,-0.18f to 0.63f,-0.27f to 0.95f,-0.12f to 0.84f,0f to 1.08f,0.12f to 0.84f,0.27f to 0.95f,0.18f to 0.63f,0.23f to 0.16f),r,g,b)
+                for (cx in listOf(-0.25f,-0.13f,0f,0.13f,0.25f)) draw2DCircle(x,z,cx,1.00f,0.065f,0.065f,hi.first,hi.second,(b*1.18f).coerceAtMost(1f))
+            }
+            PieceType.KING -> {
+                draw2DPolygon(x,z,listOf(-0.23f to 0.16f,-0.18f to 0.62f,-0.25f to 0.90f,-0.14f to 1.00f,0f to 0.86f,0.14f to 1.00f,0.25f to 0.90f,0.18f to 0.62f,0.23f to 0.16f),r,g,b)
+                draw2DPolygon(x,z,listOf(-0.055f to 0.91f,-0.055f to 1.27f,0.055f to 1.27f,0.055f to 0.91f),hi.first,hi.second,(b*1.18f).coerceAtMost(1f))
+                draw2DPolygon(x,z,listOf(-0.19f to 1.12f,-0.19f to 1.22f,0.19f to 1.22f,0.19f to 1.12f),hi.first,hi.second,(b*1.18f).coerceAtMost(1f))
             }
         }
     }
