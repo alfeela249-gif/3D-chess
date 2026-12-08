@@ -899,19 +899,55 @@ private class BoardRenderer(private val game: ChessGame, private val assets: Ass
     }
 
     private fun draw2DPiece(type: PieceType, x: Float, z: Float, r: Float, g: Float, b: Float) {
-        val hi=(r*1.25f).coerceAtMost(1f); val hg=(g*1.25f).coerceAtMost(1f); val hb=(b*1.25f).coerceAtMost(1f)
-        draw2DCircle(x,z,0f,0f,0.34f,0.34f,r*0.22f,g*0.22f,b*0.22f)
-        when(type) {
-            PieceType.PAWN -> { draw2DCircle(x,z,0f,0f,0.22f,0.22f,r,g,b); draw2DCircle(x,z,0f,0f,0.105f,0.105f,hi,hg,hb) }
-            PieceType.ROOK -> {
-                draw2DPolygon(x,z,listOf(-0.23f to -0.22f,0.23f to -0.22f,0.23f to 0.22f,-0.23f to 0.22f),r,g,b)
-                for(cx in listOf(-0.16f,0f,0.16f)) draw2DPolygon(x,z,listOf((cx-0.055f) to -0.31f,(cx+0.055f) to -0.31f,(cx+0.055f) to -0.13f,(cx-0.055f) to -0.13f),hi,hg,hb)
-                draw2DPolygon(x,z,listOf(-0.11f to -0.11f,0.11f to -0.11f,0.11f to 0.11f,-0.11f to 0.11f),hi,hg,hb)
+        // High-contrast, front-profile chess pictograms based on the supplied
+        // glossy black / warm ivory reference. These are flat 2D sprites,
+        // intentionally separate from the 3D GLB pieces.
+        val hi = { v: Float -> (v * 1.32f).coerceAtMost(1f) }
+        val shade = { v: Float -> (v * 0.42f).coerceAtLeast(0f) }
+        val outline = floatArrayOf(shade(r), shade(g), shade(b))
+        val highlight = floatArrayOf(hi(r), hi(g), hi(b))
+        fun p(points: List<Pair<Float, Float>>, scale: Float = 1f, color: FloatArray = floatArrayOf(r,g,b)) {
+            draw2DPolygon(x, z, points.map { (a,c) -> (a*scale) to (c*scale) }, color[0], color[1], color[2])
+        }
+        fun c(cx: Float, cz: Float, rx: Float, rz: Float, color: FloatArray = floatArrayOf(r,g,b)) {
+            draw2DCircle(x,z,cx,cz,rx,rz,color[0],color[1],color[2])
+        }
+        // Shared stepped, polished pedestal.
+        c(0f,0.27f,0.34f,0.105f,outline)
+        c(0f,0.25f,0.32f,0.082f)
+        c(0f,0.19f,0.27f,0.055f,highlight)
+        p(listOf(-0.18f to 0.18f, -0.13f to -0.03f, 0.13f to -0.03f, 0.18f to 0.18f),0.90f)
+        c(0f,0.02f,0.17f,0.045f,highlight)
+        when (type) {
+            PieceType.PAWN -> {
+                p(listOf(-0.13f to 0.02f,-0.09f to -0.16f,-0.12f to -0.24f,0.12f to -0.24f,0.09f to -0.16f,0.13f to 0.02f))
+                c(0f,-0.30f,0.12f,0.12f,outline); c(0f,-0.31f,0.105f,0.105f,highlight)
             }
-            PieceType.KNIGHT -> { draw2DPolygon(x,z,listOf(-0.22f to 0.22f,-0.18f to -0.02f,-0.08f to -0.18f,0.02f to -0.12f,0.20f to -0.30f,0.17f to -0.02f,0.25f to 0.12f,0.08f to 0.27f),r,g,b); draw2DCircle(x,z,0.08f,-0.07f,0.035f,0.035f,hi,hg,hb) }
-            PieceType.BISHOP -> { draw2DPolygon(x,z,listOf(0f to -0.30f,0.23f to 0f,0f to 0.30f,-0.23f to 0f),r,g,b); draw2DPolygon(x,z,listOf(-0.025f to -0.17f,0.025f to -0.17f,0.025f to 0.17f,-0.025f to 0.17f),hi,hg,hb) }
-            PieceType.QUEEN -> { val crown=(0..9).map { n -> val a=-Math.PI/2.0+n*Math.PI/5.0; val q=if(n%2==0)0.30f else 0.16f; kotlin.math.cos(a).toFloat()*q to kotlin.math.sin(a).toFloat()*q }; draw2DPolygon(x,z,crown,r,g,b); draw2DCircle(x,z,0f,0f,0.075f,0.075f,hi,hg,hb) }
-            PieceType.KING -> { draw2DPolygon(x,z,listOf(-0.085f to -0.29f,0.085f to -0.29f,0.085f to -0.085f,0.29f to -0.085f,0.29f to 0.085f,0.085f to 0.085f,0.085f to 0.29f,-0.085f to 0.29f,-0.085f to 0.085f,-0.29f to 0.085f,-0.29f to -0.085f,-0.085f to -0.085f),r,g,b) }
+            PieceType.ROOK -> {
+                p(listOf(-0.20f to 0.02f,-0.14f to -0.20f,-0.19f to -0.28f,-0.25f to -0.28f,-0.25f to -0.42f,-0.14f to -0.42f,-0.14f to -0.34f,-0.05f to -0.34f,-0.05f to -0.42f,0.05f to -0.42f,0.05f to -0.34f,0.14f to -0.34f,0.14f to -0.42f,0.25f to -0.42f,0.25f to -0.28f,0.19f to -0.28f,0.14f to -0.20f,0.20f to 0.02f))
+                c(0f,-0.23f,0.19f,0.035f,highlight)
+            }
+            PieceType.KNIGHT -> {
+                p(listOf(-0.20f to 0.02f,-0.13f to -0.16f,-0.18f to -0.26f,-0.08f to -0.24f,0.00f to -0.32f,0.08f to -0.43f,0.18f to -0.43f,0.17f to -0.29f,0.24f to -0.22f,0.22f to -0.10f,0.12f to -0.02f,0.10f to 0.02f))
+                c(0.10f,-0.25f,0.025f,0.025f,highlight)
+                p(listOf(-0.14f to -0.14f,-0.20f to -0.27f,-0.09f to -0.20f),0.75f,highlight)
+            }
+            PieceType.BISHOP -> {
+                p(listOf(-0.17f to 0.02f,-0.12f to -0.17f,-0.19f to -0.28f,-0.12f to -0.38f,0.12f to -0.38f,0.19f to -0.28f,0.12f to -0.17f,0.17f to 0.02f))
+                c(0f,-0.37f,0.12f,0.12f,outline)
+                p(listOf(0f to -0.48f,0.12f to -0.35f,0f to -0.22f,-0.12f to -0.35f),0.72f,highlight)
+                p(listOf(-0.025f to -0.42f,0.025f to -0.42f,0.07f to -0.28f,0.02f to -0.23f),0.72f,outline)
+            }
+            PieceType.QUEEN -> {
+                p(listOf(-0.18f to 0.02f,-0.13f to -0.19f,-0.22f to -0.31f,-0.28f to -0.47f,-0.20f to -0.42f,-0.10f to -0.29f,0f to -0.45f,0.10f to -0.29f,0.20f to -0.42f,0.28f to -0.47f,0.22f to -0.31f,0.13f to -0.19f,0.18f to 0.02f))
+                for (cx in listOf(-0.23f,-0.12f,0f,0.12f,0.23f)) c(cx,-0.45f,0.045f,0.045f,highlight)
+                c(0f,-0.18f,0.22f,0.045f,highlight)
+            }
+            PieceType.KING -> {
+                p(listOf(-0.18f to 0.02f,-0.12f to -0.18f,-0.18f to -0.30f,-0.12f to -0.40f,0.12f to -0.40f,0.18f to -0.30f,0.12f to -0.18f,0.18f to 0.02f))
+                c(0f,-0.36f,0.17f,0.10f,highlight)
+                p(listOf(-0.045f to -0.57f,0.045f to -0.57f,0.045f to -0.43f,0.13f to -0.43f,0.13f to -0.35f,0.045f to -0.35f,0.045f to -0.27f,-0.045f to -0.27f,-0.045f to -0.35f,-0.13f to -0.35f,-0.13f to -0.43f,-0.045f to -0.43f),0.82f,highlight)
+            }
         }
     }
 
