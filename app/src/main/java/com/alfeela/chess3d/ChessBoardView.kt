@@ -481,6 +481,198 @@ private class BoardRenderer(private val game: ChessGame, private val assets: Ass
         val aspect = screenWidth.toFloat() / screenHeight.toFloat()
         val distance = cameraDistance
         if (is2D) {
+            val halfHeight = maxOf(4.3f, 4.3f / aspect.coerceAtLeast(0.25f))
+            Matrix.orthoM(p, 0, -halfHeight * aspect, halfHeight * aspect, -halfHeight, halfHeight, 0.1f, 60f)
+            Matrix.setLookAtM(v, 0, 0f, distance, 0f, 0f, 0f, 0f, 0f, 0f, -1f)
+        } else {
+            Matrix.perspectiveM(p, 0, 36f, aspect, 0.1f, 60f)
+            val elevation = Math.toRadians(cameraElevation.toDouble())
+            Matrix.setLookAtM(v, 0, 0f,
+                distance * kotlin.math.sin(elevation).toFloat(),
+                distance * kotlin.math.cos(elevation).toFloat(),
+                0f, 0.25f, 0f, 0f, 1f, 0f)
+            Matrix.rotateM(v, 0, Math.toDegrees(boardRotation.toDouble()).toFloat(), 0f, 1f, 0f)
+        }
+        Matrix.multiplyMM(viewProjection, 0, p, 0, v, 0)
+        if (!Matrix.invertM(inverse, 0, viewProjection, 0)) return null
+
+        val ndcX = 2f * screenX / screenWidth.toFloat() - 1f
+        val ndcY = 1f - 2f * screenY / screenHeight.toFloat()
+        val near = floatArrayOf(ndcX, ndcY, -1f, 1f)
+        val far = floatArrayOf(ndcX, ndcY, 1f, 1f)
+        val worldNear = FloatArray(4)
+        val worldFar = FloatArray(4)
+        Matrix.multiplyMV(worldNear, 0, inverse, 0, near, 0)
+        Matrix.multiplyMV(worldFar, 0, inverse, 0, far, 0)
+        if (kotlin.math.abs(worldNear[3]) < 0.000001f || kotlin.math.abs(worldFar[3]) < 0.000001f) return null
+
+        val nx = worldNear[0] / worldNear[3]
+        val ny = worldNear[1] / worldNear[3]
+        val nz = worldNear[2] / worldNear[3]
+        val fx = worldFar[0] / worldFar[3]
+        val fy = worldFar[1] / worldFar[3]
+        val fz = worldFar[2] / worldFar[3]
+        val dy = fy - ny
+        if (kotlin.math.abs(dy) < 0.000001f) return null
+
+        // Top face of the playable squares is at y = 0.06 in the renderer.
+        val t = (0.06f - ny) / dy
+        if (t < 0f) return null
+        val boardX = nx + (fx - nx) * t
+        val boardZ = nz + (fz - nz) * t
+        if (boardX < -4f || boardX >= 4f || boardZ < -4f || boardZ >= 4f) return null
+
+        val file = kotlin.math.floor(boardX + 4f).toInt()
+        val rank = kotlin.math.floor(boardZ + 4f).toInt()
+        return if (file in 0..7 && rank in 0..7) file to rank else null
+    }
+    fun rotateBy(delta: Float) { if (!is2D) targetBoardRotation += delta }
+    fun tiltBy(delta: Float) {
+        if (!is2D) targetCameraElevation = (targetCameraElevation + delta).coerceIn(24f, 62f)
+    }
+    fun zoomBy(delta: Float) {
+        targetCameraDistance = (targetCameraDistance + delta).coerceIn(8f, 30f)
+    }
+    fun resetCamera() {
+        targetBoardRotation = 0f
+        targetCameraDistance = 17.0f
+        targetCameraElevation = 38f
+    }
+
+    // Frame-rate-independent damped interpolation removes touch-event jitter
+    // while preserving responsive camera control on both 60 Hz and faster displays.
+    private fun smoothCameraMotion() {
+        val now = System.nanoTime()
+        val elapsed = if (lastCameraFrameNanos == 0L) 16_000_000L
+            else (now - lastCameraFrameNanos).coerceIn(1_000_000L, 50_000_000L)
+        lastCameraFrameNanos = now
+        // A shorter response constant reduces the feeling of the camera dragging
+        // behind the finger while retaining frame-rate-independent easing.
+        val alpha = (1.0 - kotlin.math.exp(-elapsed.toDouble() / 14_000_000.0)).toFloat()
+        boardRotation += (targetBoardRotation - boardRotation) * alpha
+        cameraDistance += (targetCameraDistance - cameraDistance) * alpha
+        cameraElevation += (targetCameraElevation - cameraElevation) * alpha
+        if (kotlin.math.abs(targetBoardRotation - boardRotation) < 0.00005f) boardRotation = targetBoardRotation
+        if (kotlin.math.abs(targetCameraDistance - cameraDistance) < 0.001f) cameraDistance = targetCameraDistance
+        if (kotlin.math.abs(targetCameraElevation - cameraElevation) < 0.005f) cameraElevation = targetCameraElevation
+    }
+
+    fun animateMove(move: ChessMove) { animatedMove = move; animationStart = android.os.SystemClock.uptimeMillis() }
+    fun isAnimating(): Boolean = animatedMove != null
+
+    private val vertexShader = """
+        uniform mat4 uMvp;
+        attribute vec3 aPosition;
+        attribute vec3 aNormal;
+        varying vec3 vNormal;
+        varying vec3 vPosition;
+        void main(){
+            vNormal = normalize(aNormal);
+            vPosition = aPosition;
+            gl_Position = uMvp * vec4(aPosition,1.0);
+        }
+    """
+    private val fragmentShader = """
+        precision highp float;
+        uniform vec4 uColor;
+        uniform float uGlow;
+        uniform float uGloss;
+        varying vec3 vNormal;
+        varying vec3 vPosition;
+        void main(){
+            vec3 n = normalize(vNormal);
+            vec3 lightDir = normalize(vec3(-0.45, 0.85, 0.55));
+            vec3 fillDir = normalize(vec3(0.65, 0.42, -0.55));
+            float diffuse = max(dot(n, lightDir), 0.0);
+            float fill = max(dot(n, fillDir), 0.0);
+            vec3 viewDir = normalize(vec3(0.0, 1.2, 2.0) - vPosition);
+            vec3 halfDir = normalize(lightDir + viewDir);
+            vec3 fillHalf = normalize(fillDir + viewDir);
+            float specular = pow(max(dot(n, halfDir), 0.0), 64.0);
+            float fillSpecular = pow(max(dot(n, fillHalf), 0.0), 42.0);
+            float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0) * 0.20;
+            float glossFactor = mix(0.06, 1.0, uGloss);
+            vec3 lit = uColor.rgb * (0.34 + diffuse * 0.72 + fill * 0.24 + rim)
+                + vec3(1.0,0.96,0.88) * (specular * 0.62 + fillSpecular * 0.18) * glossFactor
+                + vec3(1.0,0.58,0.12) * uGlow;
+            gl_FragColor = vec4(lit, uColor.a);
+        }
+    """
+    private val cube = floatArrayOf(
+        -0.5f,-0.5f,-0.5f, 0.5f,-0.5f,-0.5f, 0.5f,0.5f,-0.5f, -0.5f,0.5f,-0.5f,
+        -0.5f,-0.5f,0.5f, 0.5f,-0.5f,0.5f, 0.5f,0.5f,0.5f, -0.5f,0.5f,0.5f
+    )
+    private val indices = shortArrayOf(
+        0,1,2,0,2,3, 4,6,5,4,7,6, 0,4,5,0,5,1,
+        3,2,6,3,6,7, 1,5,6,1,6,2, 0,3,7,0,7,4
+    )
+    private val vertexBuffer: FloatBuffer = ByteBuffer.allocateDirect(cube.size*4)
+        .order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(cube); position(0) }
+    private val indexBuffer = ByteBuffer.allocateDirect(indices.size*2)
+        .order(ByteOrder.nativeOrder()).asShortBuffer().apply { put(indices); position(0) }
+    // Unit corner normals keep cube lighting consistent instead of incorrectly
+    // reusing raw position coordinates as normals.
+    private val cubeNormalBuffer: FloatBuffer = ByteBuffer.allocateDirect(cube.size*4)
+        .order(ByteOrder.nativeOrder()).asFloatBuffer().apply {
+            for (i in cube.indices step 3) {
+                val nx = cube[i]; val ny = cube[i+1]; val nz = cube[i+2]
+                val length = kotlin.math.sqrt(nx*nx + ny*ny + nz*nz).coerceAtLeast(0.0001f)
+                put(nx/length); put(ny/length); put(nz/length)
+            }
+            position(0)
+        }
+
+    fun setSelection(value: Pair<Int, Int>?, targets: Set<Pair<Int, Int>>) {
+        selected = value
+        legalTargets = targets
+    }
+
+    override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        GLES20.glClearColor(red(sceneBackgroundColor), green(sceneBackgroundColor), blue(sceneBackgroundColor), 1f)
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+        // Keep subtle material gradients and edge coverage stable on mobile GPUs.
+        GLES20.glEnable(GLES20.GL_DITHER)
+        val vs = compile(GLES20.GL_VERTEX_SHADER, vertexShader)
+        val fs = compile(GLES20.GL_FRAGMENT_SHADER, fragmentShader)
+        program = GLES20.glCreateProgram().also {
+            GLES20.glAttachShader(it,vs); GLES20.glAttachShader(it,fs); GLES20.glLinkProgram(it)
+        }
+        positionHandle = GLES20.glGetAttribLocation(program,"aPosition")
+        mvpHandle = GLES20.glGetUniformLocation(program,"uMvp")
+        colorHandle = GLES20.glGetUniformLocation(program,"uColor")
+        normalHandle = GLES20.glGetAttribLocation(program,"aNormal")
+        glowHandle = GLES20.glGetUniformLocation(program,"uGlow")
+        glossHandle = GLES20.glGetUniformLocation(program,"uGloss")
+        // Keep both sides visible while generated procedural meshes use per-face normals.
+        GLES20.glDisable(GLES20.GL_CULL_FACE)
+        loadGlbBoard()
+        loadGlbPieces()
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+    }
+
+    override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+        GLES20.glViewport(0,0,width,height)
+        viewportWidth = width
+        viewportHeight = height
+        updateProjection()
+    }
+
+    private fun updateProjection() {
+        val aspect = viewportWidth.toFloat() / viewportHeight.coerceAtLeast(1)
+        if (is2D) {
+            val halfHeight = maxOf(4.3f, 4.3f / aspect.coerceAtLeast(0.25f))
+            Matrix.orthoM(projection, 0, -halfHeight * aspect, halfHeight * aspect, -halfHeight, halfHeight, 0.1f, 60f)
+        } else Matrix.perspectiveM(projection, 0, 36f, aspect, 0.1f, 60f)
+    }
+
+    override fun onDrawFrame(gl: GL10?) {
+        smoothCameraMotion()
+        updateProjection()
+        GLES20.glClearColor(red(sceneBackgroundColor), green(sceneBackgroundColor), blue(sceneBackgroundColor), 1f)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+        val distance = cameraDistance
+        if (is2D) {
             Matrix.setLookAtM(view, 0, 0f, distance, 0f, 0f, 0f, 0f, 0f, 0f, -1f)
         } else {
             val elevation = Math.toRadians(cameraElevation.toDouble())
@@ -694,61 +886,30 @@ private class BoardRenderer(private val game: ChessGame, private val assets: Ass
         if (points.size < 3) return
         val vertices = FloatArray((points.size - 2) * 9)
         var offset = 0
-        for (index in 1 until points.size - 1) {
-            for (point in listOf(points[0], points[index], points[index + 1])) {
-                vertices[offset++] = point.first
-                vertices[offset++] = 0f
-                vertices[offset++] = point.second
-            }
+        for (index in 1 until points.size - 1) for (point in listOf(points[0], points[index], points[index + 1])) {
+            vertices[offset++] = point.first; vertices[offset++] = 0f; vertices[offset++] = point.second
         }
         drawTriangles(vertices, x, 0.16f, z, r, g, b)
     }
-
     private fun draw2DCircle(x: Float, z: Float, cx: Float, cz: Float, rx: Float, rz: Float, r: Float, g: Float, b: Float) {
-        val points = (0 until 24).map { index ->
-            val angle = index * (2.0 * Math.PI / 24.0)
-            (cx + kotlin.math.cos(angle).toFloat() * rx) to (cz + kotlin.math.sin(angle).toFloat() * rz)
-        }
-        draw2DPolygon(x, z, points, r, g, b)
+        val points = (0 until 24).map { i -> val a=i*2.0*Math.PI/24.0; (cx+kotlin.math.cos(a).toFloat()*rx) to (cz+kotlin.math.sin(a).toFloat()*rz) }
+        draw2DPolygon(x,z,points,r,g,b)
     }
 
     private fun draw2DPiece(type: PieceType, x: Float, z: Float, r: Float, g: Float, b: Float) {
-        val hi = (r * 1.25f).coerceAtMost(1f)
-        val hg = (g * 1.25f).coerceAtMost(1f)
-        val hb = (b * 1.25f).coerceAtMost(1f)
+        val hi=(r*1.25f).coerceAtMost(1f); val hg=(g*1.25f).coerceAtMost(1f); val hb=(b*1.25f).coerceAtMost(1f)
         draw2DCircle(x,z,0f,0f,0.34f,0.34f,r*0.22f,g*0.22f,b*0.22f)
-        when (type) {
-            PieceType.PAWN -> {
-                draw2DCircle(x,z,0f,0f,0.22f,0.22f,r,g,b)
-                draw2DCircle(x,z,0f,0f,0.105f,0.105f,hi,hg,hb)
-            }
+        when(type) {
+            PieceType.PAWN -> { draw2DCircle(x,z,0f,0f,0.22f,0.22f,r,g,b); draw2DCircle(x,z,0f,0f,0.105f,0.105f,hi,hg,hb) }
             PieceType.ROOK -> {
                 draw2DPolygon(x,z,listOf(-0.23f to -0.22f,0.23f to -0.22f,0.23f to 0.22f,-0.23f to 0.22f),r,g,b)
-                for (cx in listOf(-0.16f,0f,0.16f)) draw2DPolygon(x,z,listOf((cx-0.055f) to -0.31f,(cx+0.055f) to -0.31f,(cx+0.055f) to -0.13f,(cx-0.055f) to -0.13f),hi,hg,hb)
+                for(cx in listOf(-0.16f,0f,0.16f)) draw2DPolygon(x,z,listOf((cx-0.055f) to -0.31f,(cx+0.055f) to -0.31f,(cx+0.055f) to -0.13f,(cx-0.055f) to -0.13f),hi,hg,hb)
                 draw2DPolygon(x,z,listOf(-0.11f to -0.11f,0.11f to -0.11f,0.11f to 0.11f,-0.11f to 0.11f),hi,hg,hb)
             }
-            PieceType.KNIGHT -> {
-                draw2DPolygon(x,z,listOf(-0.22f to 0.22f,-0.18f to -0.02f,-0.08f to -0.18f,0.02f to -0.12f,0.20f to -0.30f,0.17f to -0.02f,0.25f to 0.12f,0.08f to 0.27f),r,g,b)
-                draw2DCircle(x,z,0.08f,-0.07f,0.035f,0.035f,hi,hg,hb)
-            }
-            PieceType.BISHOP -> {
-                draw2DPolygon(x,z,listOf(0f to -0.30f,0.23f to 0f,0f to 0.30f,-0.23f to 0f),r,g,b)
-                draw2DPolygon(x,z,listOf(-0.025f to -0.17f,0.025f to -0.17f,0.025f to 0.17f,-0.025f to 0.17f),hi,hg,hb)
-                draw2DCircle(x,z,0f,0f,0.055f,0.055f,hi,hg,hb)
-            }
-            PieceType.QUEEN -> {
-                val crown = (0..9).map { n ->
-                    val angle = -Math.PI / 2.0 + n * Math.PI / 5.0
-                    val radius = if (n % 2 == 0) 0.30f else 0.16f
-                    kotlin.math.cos(angle).toFloat()*radius to kotlin.math.sin(angle).toFloat()*radius
-                }
-                draw2DPolygon(x,z,crown,r,g,b)
-                draw2DCircle(x,z,0f,0f,0.075f,0.075f,hi,hg,hb)
-            }
-            PieceType.KING -> {
-                draw2DPolygon(x,z,listOf(-0.085f to -0.29f,0.085f to -0.29f,0.085f to -0.085f,0.29f to -0.085f,0.29f to 0.085f,0.085f to 0.085f,0.085f to 0.29f,-0.085f to 0.29f,-0.085f to 0.085f,-0.29f to 0.085f,-0.29f to -0.085f,-0.085f to -0.085f),r,g,b)
-                draw2DCircle(x,z,0f,0f,0.07f,0.07f,hi,hg,hb)
-            }
+            PieceType.KNIGHT -> { draw2DPolygon(x,z,listOf(-0.22f to 0.22f,-0.18f to -0.02f,-0.08f to -0.18f,0.02f to -0.12f,0.20f to -0.30f,0.17f to -0.02f,0.25f to 0.12f,0.08f to 0.27f),r,g,b); draw2DCircle(x,z,0.08f,-0.07f,0.035f,0.035f,hi,hg,hb) }
+            PieceType.BISHOP -> { draw2DPolygon(x,z,listOf(0f to -0.30f,0.23f to 0f,0f to 0.30f,-0.23f to 0f),r,g,b); draw2DPolygon(x,z,listOf(-0.025f to -0.17f,0.025f to -0.17f,0.025f to 0.17f,-0.025f to 0.17f),hi,hg,hb) }
+            PieceType.QUEEN -> { val crown=(0..9).map { n -> val a=-Math.PI/2.0+n*Math.PI/5.0; val q=if(n%2==0)0.30f else 0.16f; kotlin.math.cos(a).toFloat()*q to kotlin.math.sin(a).toFloat()*q }; draw2DPolygon(x,z,crown,r,g,b); draw2DCircle(x,z,0f,0f,0.075f,0.075f,hi,hg,hb) }
+            PieceType.KING -> { draw2DPolygon(x,z,listOf(-0.085f to -0.29f,0.085f to -0.29f,0.085f to -0.085f,0.29f to -0.085f,0.29f to 0.085f,0.085f to 0.085f,0.085f to 0.29f,-0.085f to 0.29f,-0.085f to 0.085f,-0.29f to 0.085f,-0.29f to -0.085f,-0.085f to -0.085f),r,g,b) }
         }
     }
 
