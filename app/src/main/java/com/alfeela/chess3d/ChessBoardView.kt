@@ -913,54 +913,52 @@ private class BoardRenderer(private val game: ChessGame, private val assets: Ass
     }
 
     private fun draw2DPiece(type: PieceType, x: Float, z: Float, r: Float, g: Float, b: Float) {
-        // High-contrast, front-profile chess pictograms based on the supplied
-        // glossy black / warm ivory reference. These are flat 2D sprites,
-        // intentionally separate from the 3D GLB pieces.
-        val hi = { v: Float -> (v * 1.32f).coerceAtMost(1f) }
-        val shade = { v: Float -> (v * 0.42f).coerceAtLeast(0f) }
-        val outline = floatArrayOf(shade(r), shade(g), shade(b))
-        val highlight = floatArrayOf(hi(r), hi(g), hi(b))
-        fun p(points: List<Pair<Float, Float>>, scale: Float = 1f, color: FloatArray = floatArrayOf(r,g,b)) {
-            draw2DPolygon(x, z, points.map { (a,c) -> (a*scale) to (c*scale) }, color[0], color[1], color[2])
-        }
-        fun c(cx: Float, cz: Float, rx: Float, rz: Float, color: FloatArray = floatArrayOf(r,g,b)) {
-            draw2DCircle(x,z,cx,cz,rx,rz,color[0],color[1],color[2])
-        }
-        // Shared stepped, polished pedestal.
-        c(0f,0.27f,0.34f,0.105f,outline)
-        c(0f,0.25f,0.32f,0.082f)
-        c(0f,0.19f,0.27f,0.055f,highlight)
-        p(listOf(-0.18f to 0.18f, -0.13f to -0.03f, 0.13f to -0.03f, 0.18f to 0.18f),0.90f)
-        c(0f,0.02f,0.17f,0.045f,highlight)
-        when (type) {
+        // Classic Staunton side-profile icons for top-down 2D mode only.
+        // The 3D GLB models and their materials are not changed.
+        val body = floatArrayOf(r, g, b)
+        val hi = floatArrayOf((r*1.28f).coerceAtMost(1f), (g*1.28f).coerceAtMost(1f), (b*1.28f).coerceAtMost(1f))
+        val shade = floatArrayOf(r*0.38f, g*0.38f, b*0.38f)
+        fun p(points: List<Pair<Float,Float>>, color: FloatArray = body) =
+            draw2DPolygon(x, z, points, color[0], color[1], color[2])
+        fun c(cx: Float, cz: Float, rx: Float, rz: Float, color: FloatArray = body) =
+            draw2DCircle(x, z, cx, cz, rx, rz, color[0], color[1], color[2])
+        // Turned pedestal shared by all six silhouettes.
+        c(0f,0.285f,0.35f,0.105f,shade)
+        c(0f,0.255f,0.335f,0.088f,body)
+        c(0f,0.205f,0.285f,0.052f,hi)
+        p(listOf(-0.205f to 0.20f,-0.16f to 0.055f,0.16f to 0.055f,0.205f to 0.20f))
+        c(0f,0.045f,0.18f,0.045f,hi)
+        when(type) {
             PieceType.PAWN -> {
-                p(listOf(-0.13f to 0.02f,-0.09f to -0.16f,-0.12f to -0.24f,0.12f to -0.24f,0.09f to -0.16f,0.13f to 0.02f))
-                c(0f,-0.30f,0.12f,0.12f,outline); c(0f,-0.31f,0.105f,0.105f,highlight)
+                p(listOf(-0.13f to 0.06f,-0.105f to -0.12f,-0.16f to -0.205f,0.16f to -0.205f,0.105f to -0.12f,0.13f to 0.06f))
+                c(0f,-0.285f,0.125f,0.125f,shade); c(0f,-0.30f,0.108f,0.108f,hi)
             }
             PieceType.ROOK -> {
-                p(listOf(-0.20f to 0.02f,-0.14f to -0.20f,-0.19f to -0.28f,-0.25f to -0.28f,-0.25f to -0.42f,-0.14f to -0.42f,-0.14f to -0.34f,-0.05f to -0.34f,-0.05f to -0.42f,0.05f to -0.42f,0.05f to -0.34f,0.14f to -0.34f,0.14f to -0.42f,0.25f to -0.42f,0.25f to -0.28f,0.19f to -0.28f,0.14f to -0.20f,0.20f to 0.02f))
-                c(0f,-0.23f,0.19f,0.035f,highlight)
+                p(listOf(-0.20f to 0.06f,-0.16f to -0.16f,-0.22f to -0.25f,-0.29f to -0.25f,-0.29f to -0.43f,-0.17f to -0.43f,-0.17f to -0.34f,-0.06f to -0.34f,-0.06f to -0.43f,0.06f to -0.43f,0.06f to -0.34f,0.17f to -0.34f,0.17f to -0.43f,0.29f to -0.43f,0.29f to -0.25f,0.22f to -0.25f,0.16f to -0.16f,0.20f to 0.06f))
+                c(0f,-0.19f,0.19f,0.035f,hi)
             }
             PieceType.KNIGHT -> {
-                p(listOf(-0.20f to 0.02f,-0.13f to -0.16f,-0.18f to -0.26f,-0.08f to -0.24f,0.00f to -0.32f,0.08f to -0.43f,0.18f to -0.43f,0.17f to -0.29f,0.24f to -0.22f,0.22f to -0.10f,0.12f to -0.02f,0.10f to 0.02f))
-                c(0.10f,-0.25f,0.025f,0.025f,highlight)
-                p(listOf(-0.14f to -0.14f,-0.20f to -0.27f,-0.09f to -0.20f),0.75f,highlight)
+                // Distinct horse head, muzzle, neck, ears and eye.
+                p(listOf(-0.19f to 0.06f,-0.16f to -0.12f,-0.25f to -0.20f,-0.30f to -0.30f,-0.20f to -0.34f,-0.08f to -0.29f,0f to -0.38f,0.13f to -0.45f,0.23f to -0.40f,0.20f to -0.28f,0.27f to -0.20f,0.23f to -0.10f,0.13f to -0.04f,0.12f to 0.06f))
+                p(listOf(0.02f to -0.36f,0.07f to -0.58f,0.14f to -0.43f,0.20f to -0.54f,0.22f to -0.34f),shade)
+                c(-0.17f,-0.245f,0.025f,0.025f,hi)
+                p(listOf(-0.18f to -0.30f,-0.29f to -0.30f,-0.22f to -0.25f),hi)
             }
             PieceType.BISHOP -> {
-                p(listOf(-0.17f to 0.02f,-0.12f to -0.17f,-0.19f to -0.28f,-0.12f to -0.38f,0.12f to -0.38f,0.19f to -0.28f,0.12f to -0.17f,0.17f to 0.02f))
-                c(0f,-0.37f,0.12f,0.12f,outline)
-                p(listOf(0f to -0.48f,0.12f to -0.35f,0f to -0.22f,-0.12f to -0.35f),0.72f,highlight)
-                p(listOf(-0.025f to -0.42f,0.025f to -0.42f,0.07f to -0.28f,0.02f to -0.23f),0.72f,outline)
+                p(listOf(-0.17f to 0.06f,-0.14f to -0.14f,-0.20f to -0.25f,-0.13f to -0.36f,0f to -0.43f,0.13f to -0.36f,0.20f to -0.25f,0.14f to -0.14f,0.17f to 0.06f))
+                c(0f,-0.40f,0.115f,0.10f,shade)
+                p(listOf(0f to -0.57f,0.105f to -0.42f,0f to -0.27f,-0.105f to -0.42f),hi)
+                p(listOf(-0.025f to -0.53f,0.025f to -0.53f,0.065f to -0.36f,0.015f to -0.31f),shade)
             }
             PieceType.QUEEN -> {
-                p(listOf(-0.18f to 0.02f,-0.13f to -0.19f,-0.22f to -0.31f,-0.28f to -0.47f,-0.20f to -0.42f,-0.10f to -0.29f,0f to -0.45f,0.10f to -0.29f,0.20f to -0.42f,0.28f to -0.47f,0.22f to -0.31f,0.13f to -0.19f,0.18f to 0.02f))
-                for (cx in listOf(-0.23f,-0.12f,0f,0.12f,0.23f)) c(cx,-0.45f,0.045f,0.045f,highlight)
-                c(0f,-0.18f,0.22f,0.045f,highlight)
+                p(listOf(-0.18f to 0.06f,-0.14f to -0.14f,-0.22f to -0.26f,-0.29f to -0.49f,-0.20f to -0.44f,-0.10f to -0.30f,0f to -0.49f,0.10f to -0.30f,0.20f to -0.44f,0.29f to -0.49f,0.22f to -0.26f,0.14f to -0.14f,0.18f to 0.06f))
+                c(0f,-0.19f,0.22f,0.045f,hi)
+                for(cx in listOf(-0.25f,-0.125f,0f,0.125f,0.25f)) c(cx,-0.48f,0.047f,0.047f,hi)
             }
             PieceType.KING -> {
-                p(listOf(-0.18f to 0.02f,-0.12f to -0.18f,-0.18f to -0.30f,-0.12f to -0.40f,0.12f to -0.40f,0.18f to -0.30f,0.12f to -0.18f,0.18f to 0.02f))
-                c(0f,-0.36f,0.17f,0.10f,highlight)
-                p(listOf(-0.045f to -0.57f,0.045f to -0.57f,0.045f to -0.43f,0.13f to -0.43f,0.13f to -0.35f,0.045f to -0.35f,0.045f to -0.27f,-0.045f to -0.27f,-0.045f to -0.35f,-0.13f to -0.35f,-0.13f to -0.43f,-0.045f to -0.43f),0.82f,highlight)
+                p(listOf(-0.18f to 0.06f,-0.14f to -0.14f,-0.22f to -0.27f,-0.15f to -0.41f,0.15f to -0.41f,0.22f to -0.27f,0.14f to -0.14f,0.18f to 0.06f))
+                c(0f,-0.39f,0.17f,0.075f,hi)
+                p(listOf(-0.045f to -0.63f,0.045f to -0.63f,0.045f to -0.48f,0.13f to -0.48f,0.13f to -0.39f,0.045f to -0.39f,0.045f to -0.30f,-0.045f to -0.30f,-0.045f to -0.39f,-0.13f to -0.39f,-0.13f to -0.48f,-0.045f to -0.48f),hi)
             }
         }
     }
