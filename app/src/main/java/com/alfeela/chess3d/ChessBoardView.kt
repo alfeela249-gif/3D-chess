@@ -786,7 +786,12 @@ private class BoardRenderer(private val game: ChessGame, private val assets: Ass
             // In true 2D mode, draw a flat, front-facing side-profile icon.
             // Keep the imported 3D GLB and procedural 3D models untouched otherwise.
             if (is2D) {
+                // The imported board mesh can extend above the procedural board surface.
+                // Draw the flat 2D icons in a dedicated overlay pass so board depth
+                // cannot hide all pieces when switching from the 3D camera to top-down.
+                GLES20.glDisable(GLES20.GL_DEPTH_TEST)
                 draw2DPiece(piece.type, x, z, r, g, b)
+                GLES20.glEnable(GLES20.GL_DEPTH_TEST)
             } else {
             // Use the approved imported Staunton geometry when available.
             if (glbPiecesReady && glbPieceTemplates.containsKey(piece.side to piece.type)) {
