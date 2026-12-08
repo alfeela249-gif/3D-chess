@@ -886,7 +886,9 @@ private class BoardRenderer(private val game: ChessGame, private val assets: Ass
         if (points.size < 3) return
         val vertices = FloatArray((points.size - 2) * 9)
         var offset = 0
-        for (index in 1 until points.size - 1) for (point in listOf(points[0], points[index], points[index + 1])) {
+        for (index in 1 until points.size - 1) // The 2D camera looks down the +Y axis. Reverse the fan winding so
+        // every flat icon has a +Y-facing normal and receives the board light.
+        for (point in listOf(points[0], points[index + 1], points[index])) {
             vertices[offset++] = point.first; vertices[offset++] = 0f; vertices[offset++] = point.second
         }
         drawTriangles(vertices, x, 0.16f, z, r, g, b)
