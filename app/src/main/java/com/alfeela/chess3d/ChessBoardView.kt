@@ -688,6 +688,8 @@ private class BoardRenderer(private val game: ChessGame, private val assets: Ass
                 0f,0.25f,0f,0f,1f,0f)
             Matrix.rotateM(view,0,Math.toDegrees(boardRotation.toDouble()).toFloat(),0f,1f,0f)
         }
+        // Turn the board so the black-side player sees their army nearest them.
+        if (playerSide == Side.BLACK) Matrix.rotateM(view,0,180f,0f,1f,0f)
         Matrix.multiplyMM(vp,0,projection,0,view,0)
         // Board material and finish are controlled independently from the pieces.
         activeGloss = boardGlossEnabled
