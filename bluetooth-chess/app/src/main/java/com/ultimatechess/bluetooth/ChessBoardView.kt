@@ -91,6 +91,7 @@ class ChessBoardView(context: Context, private val onSquareTap: (Int) -> Unit) :
         val bright = if (ivory) Color.rgb(255, 246, 216) else Color.rgb(119, 124, 137)
         val unit = size / 100f
         fun p(v: Float) = v * unit
+        fun p(v: Int) = v * unit
         paint.color = 0x66000000
         canvas.drawOval(cx-p(36), cy+p(29), cx+p(38), cy+p(43), paint)
         paint.shader = LinearGradient(cx-p(35), cy+p(25), cx+p(35), cy+p(43), intArrayOf(bright, mid, dark), null, Shader.TileMode.CLAMP)
