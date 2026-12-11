@@ -134,7 +134,7 @@ class ChessGame {
                     while (inside(rr,cc)) {
                         val to=rr*8+cc
                         if (own(board[to],white)) break
-                        out.add(ChessMove(from,to))
+                        if (board[to].lowercaseChar() != 'k') out.add(ChessMove(from,to))
                         if (board[to] != '.') break
                         rr+=dr; cc+=dc
                     }
