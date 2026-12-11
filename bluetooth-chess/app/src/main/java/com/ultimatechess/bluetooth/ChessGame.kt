@@ -160,7 +160,7 @@ class ChessGame {
             val p=board[i]; if (p=='.' || p.isUpperCase()!=byWhite) continue
             val r=i/8; val c=i%8; val dr=tr-r; val dc=tc-c
             when (p.lowercaseChar()) {
-                'p' -> if (dr == if (byWhite) -1 else 1 && kotlin.math.abs(dc)==1) return true
+                'p' -> if (dr == (if (byWhite) -1 else 1) && kotlin.math.abs(dc)==1) return true
                 'n' -> if ((kotlin.math.abs(dr)==2 && kotlin.math.abs(dc)==1)||(kotlin.math.abs(dr)==1 && kotlin.math.abs(dc)==2)) return true
                 'k' -> if (kotlin.math.max(kotlin.math.abs(dr),kotlin.math.abs(dc))==1) return true
                 'b','r','q' -> {
