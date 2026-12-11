@@ -46,6 +46,7 @@ class ChessGame {
     }
 
     fun play(move: ChessMove): Boolean {
+        if (isCheckmate() || isStalemate()) return false
         if (move !in legalMoves(move.from)) return false
         applyUnchecked(move)
         whiteToMove = !whiteToMove
@@ -104,7 +105,7 @@ class ChessGame {
         fun add(rr: Int, cc: Int) {
             if (!inside(rr, cc)) return
             val to = rr * 8 + cc
-            if (!own(board[to], white)) {
+            if (!own(board[to], white) && board[to].lowercaseChar() != 'k') {
                 if (p.lowercaseChar() == 'p' && (rr == 0 || rr == 7))
                     out.add(ChessMove(from, to, if (white) 'Q' else 'q'))
                 else out.add(ChessMove(from, to))
@@ -120,7 +121,7 @@ class ChessGame {
                 }
                 for (dc in listOf(-1,1)) if (inside(r+d,c+dc)) {
                     val to=(r+d)*8+c+dc
-                    if (enemy(board[to],white) || to == enPassant) out.add(ChessMove(from,to))
+                    if ((enemy(board[to],white) && board[to].lowercaseChar() != 'k') || to == enPassant) out.add(ChessMove(from,to))
                 }
             }
             'n' -> for ((dr,dc) in listOf(-2 to -1,-2 to 1,-1 to -2,-1 to 2,1 to -2,1 to 2,2 to -1,2 to 1)) add(r+dr,c+dc)
