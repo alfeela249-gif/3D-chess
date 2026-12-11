@@ -1,7 +1,13 @@
 package com.ultimatechess.bluetooth
 
+import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.Button
@@ -14,6 +20,9 @@ class MainActivity : Activity() {
     private lateinit var boardView: LinearLayout
     private var selected = -1
     private var targets = emptyList<ChessMove>()
+    private var localWhite = true
+    private var bluetoothLink: BluetoothLink? = null
+    private var pendingBluetoothAction = ""
 
     private val glyphs = mapOf(
         'K' to "♔", 'Q' to "♕", 'R' to "♖", 'B' to "♗", 'N' to "♘", 'P' to "♙",
@@ -23,6 +32,80 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         renderHome()
+    }
+
+    private fun adapter(): BluetoothAdapter? {
+        val manager = getSystemService(BLUETOOTH_SERVICE) as BluetoothManager
+        return manager.adapter
+    }
+
+    private fun bluetoothPermissions(): Array<String> =
+        if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
+        else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+
+    private fun hasBluetoothPermissions() = bluetoothPermissions().all {
+        Build.VERSION.SDK_INT < 23 || checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun requestBluetooth(action: String) {
+        pendingBluetoothAction = action
+        if (Build.VERSION.SDK_INT >= 23 && !hasBluetoothPermissions()) {
+            requestPermissions(bluetoothPermissions(), 701)
+        } else startBluetoothAction(action)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 701) {
+            if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED })
+                startBluetoothAction(pendingBluetoothAction)
+            else status.text = "يجب السماح بصلاحيات Bluetooth للمتابعة"
+        }
+    }
+
+    private fun startBluetoothAction(action: String) {
+        val a = adapter()
+        if (a == null) { status.text = "هذا الهاتف لا يدعم Bluetooth"; return }
+        if (!a.isEnabled) { status.text = "فعّل Bluetooth من إعدادات الهاتف ثم حاول مرة أخرى"; return }
+        if (action == "host") {
+            localWhite = true
+            game.reset()
+            showBoard()
+            bluetoothLink = BluetoothLink(a, ::onBluetoothMessage) { message -> runOnUiThread { status.text = message } }
+            bluetoothLink?.host()
+        } else {
+            val paired = try { a.bondedDevices.toList() } catch (_: SecurityException) { emptyList() }
+            if (paired.isEmpty()) {
+                status.text = "لا توجد أجهزة مقترنة. اقترن بالهاتف الآخر من إعدادات Bluetooth أولاً."
+                return
+            }
+            val names = paired.map { "${it.name ?: "هاتف"} — ${it.address}" }.toTypedArray()
+            AlertDialog.Builder(this)
+                .setTitle("اختر الهاتف الآخر")
+                .setItems(names) { _, which ->
+                    localWhite = false
+                    game.reset()
+                    showBoard()
+                    bluetoothLink = BluetoothLink(a, ::onBluetoothMessage) { message -> runOnUiThread { status.text = message } }
+                    try { bluetoothLink?.connect(paired[which]) }
+                    catch (_: SecurityException) { status.text = "تعذر الوصول إلى جهاز Bluetooth" }
+                }
+                .setNegativeButton("إلغاء", null)
+                .show()
+        }
+    }
+
+    private fun onBluetoothMessage(message: String) {
+        if (message.startsWith("STATE|")) {
+            val state = message.removePrefix("STATE|")
+            runOnUiThread {
+                if (game.load(state)) {
+                    selected = -1
+                    targets = emptyList()
+                    drawBoard()
+                }
+            }
+        }
     }
 
     private fun renderHome() {
@@ -47,9 +130,9 @@ class MainActivity : Activity() {
         }
         root.addView(title)
         root.addView(status)
-        root.addView(menuButton("لعب محلي على الهاتف") { showBoard() })
-        root.addView(menuButton("إنشاء مباراة Bluetooth") { status.text = "ميزة الاتصال قيد التجهيز. لم يتم الاتصال بعد." })
-        root.addView(menuButton("الانضمام لمباراة Bluetooth") { status.text = "ميزة الاتصال قيد التجهيز. لم يتم الاتصال بعد." })
+        root.addView(menuButton("لعب محلي على الهاتف") { localWhite = true; game.reset(); showBoard() })
+        root.addView(menuButton("إنشاء مباراة Bluetooth") { requestBluetooth("host") })
+        root.addView(menuButton("الانضمام لمباراة Bluetooth") { requestBluetooth("join") })
         setContentView(root)
     }
 
@@ -76,8 +159,11 @@ class MainActivity : Activity() {
         boardView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(status)
         root.addView(boardView, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(menuButton("إعادة المباراة") { game.reset(); selected = -1; targets = emptyList(); drawBoard() })
-        root.addView(menuButton("القائمة الرئيسية") { renderHome() })
+        root.addView(menuButton("إعادة المباراة") {
+            game.reset(); selected = -1; targets = emptyList(); drawBoard()
+            bluetoothLink?.send("STATE|" + game.serialize())
+        })
+        root.addView(menuButton("القائمة الرئيسية") { bluetoothLink?.close(); bluetoothLink = null; renderHome() })
         setContentView(root)
         drawBoard()
     }
@@ -85,17 +171,17 @@ class MainActivity : Activity() {
     private fun drawBoard() {
         boardView.removeAllViews()
         val legalTargets = targets.map { it.to }.toSet()
-        for (r in 0..7) {
+        for (screenRow in 0..7) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            for (c in 0..7) {
-                val index = r * 8 + c
+            for (screenCol in 0..7) {
+                val index = if (localWhite) screenRow * 8 + screenCol else (7-screenRow) * 8 + (7-screenCol)
                 val piece = game.board[index]
                 val square = Button(this).apply {
                     text = glyphs[piece] ?: ""
                     textSize = 28f
                     setPadding(0, 0, 0, 0)
                     isAllCaps = false
-                    val light = (r + c) % 2 == 0
+                    val light = (index / 8 + index % 8) % 2 == 0
                     setBackgroundColor(when {
                         index == selected -> Color.rgb(220, 180, 65)
                         index in legalTargets -> Color.rgb(115, 155, 105)
@@ -115,14 +201,17 @@ class MainActivity : Activity() {
             game.isInCheck(game.whiteToMove) -> if (game.whiteToMove) "دور الأبيض — كش!" else "دور الأسود — كش!"
             else -> if (game.whiteToMove) "دور الأبيض" else "دور الأسود"
         }
+        if (bluetoothLink != null) status.append(" • Bluetooth")
     }
 
     private fun onSquare(index: Int) {
+        if (bluetoothLink != null && game.whiteToMove != localWhite) return
         if (selected >= 0) {
             val move = targets.firstOrNull { it.to == index }
             if (move != null && game.play(move)) {
                 selected = -1
                 targets = emptyList()
+                bluetoothLink?.send("STATE|" + game.serialize())
                 drawBoard()
                 return
             }
@@ -135,5 +224,10 @@ class MainActivity : Activity() {
             targets = emptyList()
         }
         drawBoard()
+    }
+
+    override fun onDestroy() {
+        bluetoothLink?.close()
+        super.onDestroy()
     }
 }
