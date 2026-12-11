@@ -17,7 +17,7 @@ import android.widget.TextView
 class MainActivity : Activity() {
     private val game = ChessGame()
     private lateinit var status: TextView
-    private lateinit var boardView: LinearLayout
+    private lateinit var boardView: ChessBoardView
     private var selected = -1
     private var targets = emptyList<ChessMove>()
     private var localWhite = true
@@ -156,7 +156,7 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             setPadding(0, 8, 0, 12)
         }
-        boardView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        boardView = ChessBoardView(this, ::onSquare)
         root.addView(status)
         root.addView(boardView, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(menuButton("إعادة المباراة") {
@@ -169,32 +169,7 @@ class MainActivity : Activity() {
     }
 
     private fun drawBoard() {
-        boardView.removeAllViews()
-        val legalTargets = targets.map { it.to }.toSet()
-        for (screenRow in 0..7) {
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            for (screenCol in 0..7) {
-                val index = if (localWhite) screenRow * 8 + screenCol else (7-screenRow) * 8 + (7-screenCol)
-                val piece = game.board[index]
-                val square = Button(this).apply {
-                    text = glyphs[piece] ?: ""
-                    textSize = 28f
-                    setPadding(0, 0, 0, 0)
-                    isAllCaps = false
-                    val light = (index / 8 + index % 8) % 2 == 0
-                    setBackgroundColor(when {
-                        index == selected -> Color.rgb(220, 180, 65)
-                        index in legalTargets -> Color.rgb(115, 155, 105)
-                        light -> Color.rgb(232, 220, 195)
-                        else -> Color.rgb(105, 125, 135)
-                    })
-                    setTextColor(if (piece.isUpperCase()) Color.WHITE else Color.BLACK)
-                    setOnClickListener { onSquare(index) }
-                }
-                row.addView(square, LinearLayout.LayoutParams(0, -1, 1f))
-            }
-            boardView.addView(row, LinearLayout.LayoutParams(-1, 0, 1f))
-        }
+        boardView.update(game.board, localWhite, selected, targets.map { it.to }.toSet())
         status.text = when {
             game.isCheckmate() -> if (game.whiteToMove) "كش مات — الأسود فاز" else "كش مات — الأبيض فاز"
             game.isStalemate() -> "تعادل — لا توجد نقلات قانونية"
