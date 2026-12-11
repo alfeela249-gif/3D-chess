@@ -31,22 +31,28 @@ class ChessBoardView(context: Context, private val onSquareTap: (Int) -> Unit) :
         val side = min(width.toFloat(), height.toFloat())
         val left = (width - side) / 2f
         val top = (height - side) / 2f
-        val cell = side / 8f
-        val frame = side * .025f
+        val frame = side * .055f
+        val boardInset = frame * .92f
+        val boardSide = side - boardInset * 2f
+        val cell = boardSide / 8f
         paint.shader = LinearGradient(left, top, left + side, top + side,
             intArrayOf(Color.rgb(89, 43, 20), Color.rgb(183, 112, 48), Color.rgb(76, 35, 17)), null, Shader.TileMode.CLAMP)
         canvas.drawRect(left, top, left + side, top + side, paint)
         paint.shader = null
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = frame * .18f
-        paint.color = Color.rgb(235, 197, 116)
-        canvas.drawRect(left + frame * .25f, top + frame * .25f, left + side - frame * .25f, top + side - frame * .25f, paint)
+        // Layered polished wooden frame with a warm golden inner bevel.
         paint.style = Paint.Style.FILL
-        val inset = frame
+        paint.shader = LinearGradient(left, top, left + side, top + side,
+            intArrayOf(Color.rgb(72, 34, 16), Color.rgb(190, 126, 53), Color.rgb(91, 43, 19)), null, Shader.TileMode.CLAMP)
+        canvas.drawRect(left + frame*.12f, top + frame*.12f, left + side - frame*.12f, top + side - frame*.12f, paint)
+        paint.shader = null
+        paint.color = Color.rgb(247, 218, 151)
+        canvas.drawRect(left + frame*.48f, top + frame*.48f, left + side-frame*.48f, top + side-frame*.48f, paint)
+        paint.color = Color.rgb(91, 48, 24)
+        canvas.drawRect(left + boardInset*.78f, top + boardInset*.78f, left + side-boardInset*.78f, top + side-boardInset*.78f, paint)
         for (r in 0..7) for (c in 0..7) {
-            val x = left + inset + c * cell * .94f
-            val y = top + inset + r * cell * .94f
-            val s = cell * .94f
+            val x = left + boardInset + c * cell
+            val y = top + boardInset + r * cell
+            val s = cell
             val index = if (whiteAtBottom) r * 8 + c else (7-r) * 8 + (7-c)
             val light = ((index / 8) + (index % 8)) % 2 == 0
             val base = if (light) Color.rgb(236, 207, 133) else Color.rgb(137, 66, 31)
@@ -69,10 +75,13 @@ class ChessBoardView(context: Context, private val onSquareTap: (Int) -> Unit) :
             val piece = pieces[index]
             if (piece != '.') drawPiece(canvas, x + s/2f, y + s/2f, s*.78f, piece.isUpperCase(), piece.uppercaseChar())
         }
-        paint.color = Color.rgb(236, 202, 133)
+        paint.color = Color.rgb(255, 225, 157)
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = frame * .12f
-        canvas.drawRect(left + frame*.6f, top + frame*.6f, left + side-frame*.6f, top + side-frame*.6f, paint)
+        paint.strokeWidth = maxOf(1f, frame * .075f)
+        canvas.drawRect(left + boardInset*.62f, top + boardInset*.62f, left + side-boardInset*.62f, top + side-boardInset*.62f, paint)
+        paint.color = Color.rgb(79, 37, 18)
+        paint.strokeWidth = maxOf(1f, frame * .055f)
+        canvas.drawRect(left + frame*.24f, top + frame*.24f, left + side-frame*.24f, top + side-frame*.24f, paint)
         paint.style = Paint.Style.FILL
     }
 
@@ -149,9 +158,11 @@ class ChessBoardView(context: Context, private val onSquareTap: (Int) -> Unit) :
             val side = min(width.toFloat(), height.toFloat())
             val left = (width-side)/2f
             val top = (height-side)/2f
-            val cell = side/8f
-            val col = ((event.x-left-cell*.025f)/(cell*.94f)).toInt()
-            val row = ((event.y-top-cell*.025f)/(cell*.94f)).toInt()
+            val frame = side * .055f
+            val inset = frame * .92f
+            val cell = (side - inset * 2f) / 8f
+            val col = ((event.x-left-inset)/cell).toInt()
+            val row = ((event.y-top-inset)/cell).toInt()
             if (row in 0..7 && col in 0..7) {
                 val index = if (whiteAtBottom) row*8+col else (7-row)*8+(7-col)
                 onSquareTap(index)
